@@ -1,0 +1,2282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spatial Inventory</title>
+  <style>
+    /* =====================================================================
+       Design Tokens & Theming (Automatic Light / Dark Mode)
+       ===================================================================== */
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-hover: #f0f2f5;
+      --surface-muted: #eef0f4;
+      --border: #e2e5ea;
+      --border-strong: #cbd2dc;
+      --text: #16191d;
+      --text-secondary: #5a6370;
+      --text-muted: #848d9a;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff4ff;
+      --accent-text: #1e40af;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --badge-bg: #eef0f4;
+      --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+      --shadow-md: 0 8px 24px rgba(16, 24, 40, 0.12);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --radius-pill: 999px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --max-w: 1120px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1115;
+        --surface: #171a21;
+        --surface-hover: #1f242e;
+        --surface-muted: #222732;
+        --border: #2a303c;
+        --border-strong: #3a4252;
+        --text: #f1f3f5;
+        --text-secondary: #a1a9b8;
+        --text-muted: #768091;
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --accent-soft: #1a2844;
+        --accent-text: #93c5fd;
+        --danger: #ef4444;
+        --danger-soft: #3a1a1d;
+        --warn: #fbbf24;
+        --warn-bg: #2c2210;
+        --warn-border: #5c4314;
+        --badge-bg: #252b36;
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+        --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.5);
+      }
+    }
+
+    /* =====================================================================
+       Base Reset & Layout
+       ===================================================================== */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      background: transparent;
+      border: none;
+    }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .app {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 16px 20px 64px;
+    }
+
+    /* Non-blocking Banner (e.g. localStorage warning or import error) */
+    .banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      border-radius: var(--radius-md);
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn);
+      font-size: 0.875rem;
+    }
+    .banner.error {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+    .banner-close {
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      color: inherit;
+    }
+    .banner-close:hover { background: rgba(128,128,128,0.12); }
+
+    /* =====================================================================
+       Top Utility Bar
+       ===================================================================== */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    .brand svg { width: 20px; height: 20px; color: var(--accent); }
+
+    .dirty-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn);
+      white-space: nowrap;
+    }
+    .dirty-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .search-wrap {
+      flex: 1 1 260px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 4px 6px 4px 10px;
+      min-width: 0;
+    }
+    .search-wrap:focus-within {
+      border-color: var(--accent);
+      background: var(--surface);
+    }
+    .search-wrap svg { width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0; }
+    .search-input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      outline: none;
+      font-size: 0.9rem;
+      padding: 6px 2px;
+      min-width: 0;
+    }
+    .scope-toggle {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      flex-shrink: 0;
+    }
+    .scope-btn {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 4px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .scope-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    .util-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 500;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--text-secondary);
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--surface-hover);
+      color: var(--text);
+      border-color: transparent;
+    }
+    .btn-danger {
+      color: var(--danger);
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: var(--danger-soft);
+      border-color: transparent;
+    }
+    .btn-sm {
+      min-height: 30px;
+      padding: 4px 8px;
+      font-size: 0.78rem;
+      border-radius: var(--radius-sm);
+    }
+
+    /* =====================================================================
+       Location Header & View Controls
+       ===================================================================== */
+    .location-header {
+      margin-bottom: 16px;
+    }
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .breadcrumbs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+    .crumb {
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .crumb:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .crumb.current {
+      color: var(--text);
+      font-weight: 700;
+    }
+    .crumb-sep { color: var(--text-muted); font-size: 0.85rem; }
+
+    .location-title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .location-title {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .location-meta {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+    .location-note {
+      margin: 4px 0 0;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      max-width: 72ch;
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+    .pills-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 30px;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      font-weight: 500;
+      transition: all 0.12s ease;
+    }
+    .pill:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+    .pill.tag-active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .right-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-muted);
+      padding: 2px;
+    }
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px 9px;
+      border-radius: 4px;
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 500;
+      gap: 4px;
+    }
+    .seg-btn svg { width: 14px; height: 14px; }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Active Filters Summary */
+    .active-filters-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    /* =====================================================================
+       Inventory Grid & List Views
+       ===================================================================== */
+    .items-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 12px;
+    }
+    .items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.1s ease;
+      overflow: visible;
+    }
+    .card:hover {
+      border-color: var(--border-strong);
+      box-shadow: 0 3px 10px rgba(16, 24, 40, 0.06);
+    }
+
+    .card-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 14px 14px 10px;
+      cursor: pointer;
+      flex: 1;
+      text-align: left;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    }
+    .card-nav:hover .item-name { color: var(--accent); }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .type-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      background: var(--badge-bg);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .type-badge svg { width: 12px; height: 12px; }
+    .child-pill {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+    }
+    .item-name {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.3;
+      word-break: break-word;
+      transition: color 0.12s ease;
+    }
+    .ancestor-path {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+    .item-note {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 0 14px 10px;
+    }
+    .tag-pill {
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-muted);
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+    }
+    .tag-pill:hover {
+      border-color: var(--accent);
+      color: var(--accent-text);
+      background: var(--accent-soft);
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px 10px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    }
+
+    /* Inline Qty Adjuster */
+    .qty-control {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-muted);
+      overflow: hidden;
+    }
+    .qty-control.dimmed {
+      opacity: 0.28;
+      pointer-events: none;
+    }
+    .qty-btn {
+      width: 28px;
+      height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .qty-btn:hover { background: var(--surface-hover); color: var(--text); }
+    .qty-val {
+      min-width: 28px;
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 0 4px;
+    }
+
+    /* Card Action Buttons & Overflow Menu */
+    .card-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      position: relative;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+    }
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .icon-btn.danger:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .icon-btn svg { width: 15px; height: 15px; }
+
+    .overflow-trigger { display: none; }
+    .overflow-menu {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 4px);
+      min-width: 156px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      padding: 4px;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+    }
+    .overflow-menu button {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 0.85rem;
+      text-align: left;
+      color: var(--text);
+    }
+    .overflow-menu button:hover { background: var(--surface-hover); }
+    .overflow-menu button.danger { color: var(--danger); }
+    .overflow-menu button.danger:hover { background: var(--danger-soft); }
+
+    /* Compact List Layout Overrides */
+    .items-list .card {
+      flex-direction: row;
+      align-items: center;
+      border-radius: var(--radius-md);
+    }
+    .items-list .card-nav {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md) 0 0 var(--radius-md);
+      min-width: 0;
+    }
+    .items-list .card-head {
+      flex-shrink: 0;
+      align-items: center;
+    }
+    .items-list .list-main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+    .items-list .item-note {
+      -webkit-line-clamp: 1;
+    }
+    .items-list .tags-row {
+      padding: 0 8px;
+      max-width: 220px;
+      justify-content: flex-end;
+    }
+    .items-list .card-footer {
+      border-top: none;
+      border-left: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 0 var(--radius-md) var(--radius-md) 0;
+      flex-shrink: 0;
+    }
+
+    /* Empty State */
+    .empty-state {
+      text-align: center;
+      padding: 52px 24px;
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      color: var(--text-secondary);
+    }
+    .empty-state svg {
+      width: 36px;
+      height: 36px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+    .empty-state h3 {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      color: var(--text);
+    }
+    .empty-state p {
+      margin: 0 0 18px;
+      font-size: 0.9rem;
+    }
+
+    /* =====================================================================
+       Modals
+       ===================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 17, 21, 0.52);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      max-height: calc(100vh - 32px);
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+    .modal-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-muted);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .field input, .field textarea, .field select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.9rem;
+    }
+    .field input:focus, .field textarea:focus, .field select:focus {
+      border-color: var(--accent);
+      outline: none;
+    }
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 110px;
+      gap: 12px;
+    }
+    .dest-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 260px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 6px;
+    }
+    .dest-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      text-align: left;
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+    .dest-item:hover { background: var(--accent-soft); color: var(--accent-text); }
+    .dest-item small { color: var(--text-muted); font-size: 0.75rem; }
+
+    /* =====================================================================
+       Toast Notification
+       ===================================================================== */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      background: #181c24;
+      color: #f8fafc;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      font-size: 0.88rem;
+      z-index: 200;
+      max-width: calc(100vw - 32px);
+    }
+    .toast-btn {
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.8rem;
+    }
+    .toast-btn:hover { background: var(--accent-hover); }
+
+    .hidden { display: none !important; }
+
+    /* =====================================================================
+       Responsive Adjustments (Mobile-friendly ~44px tap targets)
+       ===================================================================== */
+    @media (max-width: 720px) {
+      .app { padding: 10px 12px 72px; }
+      .items-list .card {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .items-list .card-nav {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+      }
+      .items-list .tags-row {
+        max-width: none;
+        justify-content: flex-start;
+        padding: 0 12px 8px;
+      }
+      .items-list .card-footer {
+        border-left: none;
+        border-top: 1px solid var(--border);
+        border-radius: 0 0 var(--radius-md) var(--radius-md);
+      }
+      .inline-actions { display: none; }
+      .overflow-trigger { display: inline-flex; }
+      .btn, .icon-btn, .qty-btn { min-height: 40px; min-width: 40px; }
+      .qty-btn { width: 38px; height: 38px; }
+    }
+
+    /* =====================================================================
+       Print Stylesheet (Clean compact contents list for any bin or shelf)
+       ===================================================================== */
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      .topbar, .controls-bar, .active-filters-bar, .card-actions, .qty-btn,
+      .btn-primary, .banner, .toast, .modal-backdrop { display: none !important; }
+      .app { max-width: none; padding: 0; }
+      .items-grid, .items-list { display: block !important; }
+      .card {
+        box-shadow: none !important;
+        border: none !important;
+        border-bottom: 1px solid #ccc !important;
+        border-radius: 0 !important;
+        page-break-inside: avoid;
+        padding: 4px 0 !important;
+      }
+      .card-nav { padding: 4px 0 !important; }
+      .card-footer { border: none !important; padding: 0 !important; background: transparent !important; }
+      .tags-row { padding: 2px 0 !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Dynamic Banner (Storage warning / Corrupt recovery / Import errors) -->
+    <div id="banner" class="banner hidden" role="status" aria-live="polite">
+      <span id="banner-text"></span>
+      <button id="banner-close" class="banner-close" aria-label="Dismiss message">Dismiss</button>
+    </div>
+
+    <!-- Top Utility Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+          <line x1="12" y1="22.08" x2="12" y2="12"/>
+        </svg>
+        <span>Spatial Inventory</span>
+        <span id="dirty-badge" class="dirty-badge hidden" title="Changes have not been exported to a JSON file yet">Not exported</span>
+      </div>
+
+      <div class="search-wrap" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input id="search-input" class="search-input" type="search" placeholder="Search items, tags, notes… ( / )" aria-label="Search inventory">
+        <div class="scope-toggle" role="group" aria-label="Search scope">
+          <button id="scope-current" class="scope-btn active" type="button">Here</button>
+          <button id="scope-global" class="scope-btn" type="button">Global</button>
+        </div>
+      </div>
+
+      <div class="util-actions">
+        <input id="import-file" type="file" accept=".json,application/json" class="hidden" aria-hidden="true">
+        <button id="btn-import" class="btn" type="button" title="Import JSON">Import</button>
+        <button id="btn-export" class="btn" type="button" title="Export JSON">Export</button>
+        <button id="btn-undo" class="btn" type="button" title="Undo last change" disabled>Undo</button>
+        <button id="btn-reset" class="btn btn-ghost" type="button" title="Restore sample household data">Reset Sample</button>
+      </div>
+    </header>
+
+    <!-- Location Header & Controls -->
+    <section class="location-header">
+      <div class="header-top">
+        <div>
+          <nav id="breadcrumbs" class="breadcrumbs" aria-label="Breadcrumb"></nav>
+          <div class="location-title-row">
+            <h1 id="location-title" class="location-title">Home</h1>
+            <span id="location-meta" class="location-meta"></span>
+          </div>
+          <p id="location-note" class="location-note hidden"></p>
+        </div>
+        <button id="btn-add-entry" class="btn btn-primary" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>Add Entry</span>
+        </button>
+      </div>
+
+      <div class="controls-bar">
+        <div id="type-pills" class="pills-group" role="group" aria-label="Filter by type"></div>
+        <div class="right-controls">
+          <button id="btn-flatten" class="pill" type="button" aria-pressed="false">Show All Inside</button>
+          <div class="segmented" role="group" aria-label="View mode">
+            <button id="view-grid" class="seg-btn active" type="button" title="Grid cards">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
+              </svg>
+              <span>Grid</span>
+            </button>
+            <button id="view-list" class="seg-btn" type="button" title="Compact list">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+              </svg>
+              <span>List</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="active-filters-bar" class="active-filters-bar hidden"></div>
+    </section>
+
+    <!-- Main Content Container -->
+    <main id="content" aria-live="polite"></main>
+  </div>
+
+  <!-- Add / Edit Entry Modal -->
+  <div id="entry-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title">
+    <form id="entry-form" class="modal">
+      <div class="modal-header">
+        <h2 id="entry-modal-title">Add Entry</h2>
+        <button type="button" class="icon-btn" data-close="entry-modal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="f-name">Name</label>
+          <input id="f-name" type="text" required placeholder="e.g., Clear Tote #3, Headlamp">
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="f-type">Type (built-in or custom)</label>
+            <input id="f-type" type="text" list="type-options" required placeholder="item">
+            <datalist id="type-options">
+              <option value="room"></option>
+              <option value="area"></option>
+              <option value="storage"></option>
+              <option value="item"></option>
+            </datalist>
+          </div>
+          <div class="field">
+            <label for="f-qty">Quantity</label>
+            <input id="f-qty" type="number" min="0" step="1" value="1">
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-tags">Tags (comma-separated)</label>
+          <input id="f-tags" type="text" placeholder="e.g., camping, batteries, seasonal">
+        </div>
+        <div class="field">
+          <label for="f-note">Note</label>
+          <textarea id="f-note" rows="3" placeholder="Optional details, serial number, condition…"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close="entry-modal">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="entry-submit-btn">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Move Destination Modal -->
+  <div id="move-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="move-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="move-modal-title">Move Entry</h2>
+        <button type="button" class="icon-btn" data-close="move-modal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="move-search">Search destination</label>
+          <input id="move-search" type="search" placeholder="Filter destinations…">
+        </div>
+        <div id="dest-list" class="dest-list" role="listbox" aria-label="Valid destinations"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close="move-modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Mode Choice Modal -->
+  <div id="import-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="import-modal-title">Import JSON</h2>
+        <button type="button" class="icon-btn" data-close="import-modal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="import-summary" style="margin:0; font-size:0.9rem; color:var(--text-secondary);"></p>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button type="button" class="btn" data-close="import-modal">Cancel</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn" id="import-merge-btn">Merge into Current</button>
+          <button type="button" class="btn btn-primary" id="import-replace-btn">Replace Inventory</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Undo Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toast-text"></span>
+    <button id="toast-undo-btn" class="toast-btn" type="button">Undo</button>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =====================================================================
+         Constants & ID Generation
+         ===================================================================== */
+      const STORAGE_KEY = "spatial_inventory_v1";
+      const MAX_UNDO = 30;
+      const BUILTIN_TYPES = ["all", "room", "area", "storage", "item"];
+
+      function genId() {
+        if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+          return crypto.randomUUID();
+        }
+        return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      }
+
+      /* =====================================================================
+         Realistic Preloaded Sample Household Data (3-4 levels deep)
+         ===================================================================== */
+      function createSampleData() {
+        return {
+          id: "root",
+          name: "Home",
+          type: "room",
+          qty: 1,
+          tags: [],
+          note: "Root household spatial inventory.",
+          children: [
+            {
+              id: "room-garage",
+              name: "Garage",
+              type: "room",
+              qty: 1,
+              tags: [],
+              note: "Attached two-car garage.",
+              children: [
+                {
+                  id: "area-north-wall",
+                  name: "North Wall Shelving",
+                  type: "area",
+                  qty: 1,
+                  tags: ["heavy-duty"],
+                  note: "4-tier steel wire rack.",
+                  children: [
+                    {
+                      id: "storage-tote-3",
+                      name: "Clear Tote #3",
+                      type: "storage",
+                      qty: 1,
+                      tags: ["camping", "outdoors"],
+                      note: "Labeled with blue painter's tape.",
+                      children: [
+                        {
+                          id: "item-headlamp",
+                          name: "Headlamp",
+                          type: "item",
+                          qty: 2,
+                          tags: ["camping", "batteries", "emergency"],
+                          note: "Black Diamond Spot, uses AAA batteries.",
+                          children: []
+                        },
+                        {
+                          id: "item-camp-stove",
+                          name: "Isobutane Camp Stove",
+                          type: "item",
+                          qty: 1,
+                          tags: ["camping"],
+                          note: "Includes igniter and orange pouch.",
+                          children: []
+                        }
+                      ]
+                    },
+                    {
+                      id: "storage-tool-box",
+                      name: "Red Tool Box",
+                      type: "storage",
+                      qty: 1,
+                      tags: ["tools"],
+                      note: "Middle shelf, left side.",
+                      children: [
+                        {
+                          id: "item-hex-keys",
+                          name: "Metric Hex Key Set",
+                          type: "item",
+                          qty: 1,
+                          tags: ["tools", "bike"],
+                          note: "1.5mm to 10mm ball-end.",
+                          children: []
+                        },
+                        {
+                          id: "item-tape-measure",
+                          name: "25ft Tape Measure",
+                          type: "item",
+                          qty: 2,
+                          tags: ["tools"],
+                          note: "One magnetic tip.",
+                          children: []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              id: "room-kitchen",
+              name: "Kitchen",
+              type: "room",
+              qty: 1,
+              tags: [],
+              note: "",
+              children: [
+                {
+                  id: "area-pantry",
+                  name: "Pantry",
+                  type: "area",
+                  qty: 1,
+                  tags: ["food"],
+                  note: "Walk-in pantry off hallway.",
+                  children: [
+                    {
+                      id: "storage-baking-bin",
+                      name: "Baking Bin",
+                      type: "storage",
+                      qty: 1,
+                      tags: ["baking"],
+                      note: "Eye-level shelf.",
+                      children: [
+                        {
+                          id: "item-bread-flour",
+                          name: "Bread Flour (5 lb)",
+                          type: "item",
+                          qty: 2,
+                          tags: ["baking", "pantry"],
+                          note: "Unbleached.",
+                          children: []
+                        },
+                        {
+                          id: "item-vanilla",
+                          name: "Pure Vanilla Extract",
+                          type: "item",
+                          qty: 1,
+                          tags: ["baking"],
+                          note: "4 oz glass bottle.",
+                          children: []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              id: "room-office",
+              name: "Office",
+              type: "room",
+              qty: 1,
+              tags: ["work"],
+              note: "Upstairs spare bedroom.",
+              children: [
+                {
+                  id: "area-desk",
+                  name: "Desk",
+                  type: "area",
+                  qty: 1,
+                  tags: ["work", "electronics"],
+                  note: "Standing desk against east window.",
+                  children: [
+                    {
+                      id: "storage-top-drawer",
+                      name: "Top Cable Drawer",
+                      type: "storage",
+                      qty: 1,
+                      tags: ["electronics", "cables"],
+                      note: "Felt organizer insert.",
+                      children: [
+                        {
+                          id: "item-usbc-cable",
+                          name: "USB-C to USB-C Cable (2m)",
+                          type: "item",
+                          qty: 3,
+                          tags: ["electronics", "cables"],
+                          note: "100W braided.",
+                          children: []
+                        },
+                        {
+                          id: "item-sd-reader",
+                          name: "SD Card Reader",
+                          type: "item",
+                          qty: 1,
+                          tags: ["electronics", "camera"],
+                          note: "USB-C adapter.",
+                          children: []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              id: "room-bedroom",
+              name: "Bedroom",
+              type: "room",
+              qty: 1,
+              tags: [],
+              note: "",
+              children: [
+                {
+                  id: "area-closet",
+                  name: "Closet",
+                  type: "area",
+                  qty: 1,
+                  tags: ["seasonal"],
+                  note: "Sliding double doors.",
+                  children: [
+                    {
+                      id: "storage-top-shelf-box",
+                      name: "Linen Zip Bag",
+                      type: "storage",
+                      qty: 1,
+                      tags: ["seasonal", "winter"],
+                      note: "Top shelf right corner.",
+                      children: [
+                        {
+                          id: "item-wool-blanket",
+                          name: "Wool Throw Blanket",
+                          type: "item",
+                          qty: 2,
+                          tags: ["winter", "bedding"],
+                          note: "Charcoal and plaid.",
+                          children: []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        };
+      }
+
+      /* =====================================================================
+         Pure Tree Traversal Helpers
+         ===================================================================== */
+      function findById(node, id) {
+        if (!node) return null;
+        if (node.id === id) return node;
+        for (const child of node.children || []) {
+          const found = findById(child, id);
+          if (found) return found;
+        }
+        return null;
+      }
+
+      function getAncestors(node, targetId, path = []) {
+        if (!node) return null;
+        if (node.id === targetId) return path;
+        for (const child of node.children || []) {
+          const res = getAncestors(child, targetId, [...path, node]);
+          if (res) return res;
+        }
+        return null;
+      }
+
+      function isDescendant(rootNode, ancestorId, targetId) {
+        const ancestor = findById(rootNode, ancestorId);
+        if (!ancestor) return false;
+        return Boolean(findById(ancestor, targetId)) && ancestorId !== targetId;
+      }
+
+      function countDescendants(node) {
+        if (!node || !Array.isArray(node.children)) return 0;
+        let count = node.children.length;
+        for (const child of node.children) {
+          count += countDescendants(child);
+        }
+        return count;
+      }
+
+      function flattenNode(node, ancestorNames = []) {
+        const result = [];
+        for (const child of node.children || []) {
+          result.push({ node: child, path: ancestorNames });
+          if (child.children && child.children.length > 0) {
+            result.push(...flattenNode(child, [...ancestorNames, child.name]));
+          }
+        }
+        return result;
+      }
+
+      function removeById(node, targetId) {
+        if (!node || !node.children) return null;
+        const idx = node.children.findIndex(c => c.id === targetId);
+        if (idx !== -1) {
+          return node.children.splice(idx, 1)[0];
+        }
+        for (const child of node.children) {
+          const removed = removeById(child, targetId);
+          if (removed) return removed;
+        }
+        return null;
+      }
+
+      function cloneSubtreeWithNewIds(node) {
+        return {
+          id: genId(),
+          name: node.name,
+          type: node.type,
+          qty: node.qty,
+          tags: Array.isArray(node.tags) ? [...node.tags] : [],
+          note: node.note || "",
+          children: (node.children || []).map(cloneSubtreeWithNewIds)
+        };
+      }
+
+      /* =====================================================================
+         Validation & Normalization for Import / Storage
+         ===================================================================== */
+      function normalizeNode(raw, seenIds = new Set(), ancestors = new WeakSet()) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+          throw new Error("Invalid JSON node: expected an object.");
+        }
+        if (ancestors.has(raw)) {
+          throw new Error("Circular reference detected in JSON.");
+        }
+        ancestors.add(raw);
+
+        let id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : genId();
+        if (seenIds.has(id)) {
+          id = genId();
+        }
+        seenIds.add(id);
+
+        const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "Untitled";
+        const type = typeof raw.type === "string" && raw.type.trim() ? raw.type.trim().toLowerCase() : "item";
+        const qtyNum = Number(raw.qty);
+        const qty = Number.isFinite(qtyNum) && qtyNum >= 0 ? Math.floor(qtyNum) : 1;
+        const tags = Array.isArray(raw.tags)
+          ? raw.tags.map(t => String(t).trim()).filter(Boolean)
+          : [];
+        const note = typeof raw.note === "string" ? raw.note : "";
+        const children = Array.isArray(raw.children)
+          ? raw.children.map(c => normalizeNode(c, seenIds, ancestors))
+          : [];
+
+        ancestors.delete(raw);
+        return { id, name, type, qty, tags, note, children };
+      }
+
+      /* =====================================================================
+         Application State
+         ===================================================================== */
+      let state = {
+        root: null,
+        currentId: "root",
+        undoStack: [],
+        lastExportedSnapshot: "",
+        search: "",
+        searchScope: "current", // "current" | "global"
+        typeFilter: "all",
+        tagFilter: null,
+        flatten: false,
+        viewMode: "grid", // "grid" | "list"
+        storageCorrupt: false,
+        pendingImportNode: null
+      };
+
+      let modalReturnFocus = null;
+      let editingId = null;
+      let addingParentId = null;
+      let movingId = null;
+      let openMenuId = null;
+      let toastTimer = null;
+
+      /* =====================================================================
+         Safe localStorage Persistence
+         ===================================================================== */
+      function saveToStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.root));
+        } catch (err) {
+          showBanner("Local storage is unavailable or full. Changes remain in memory—export JSON to back up.", false);
+        }
+      }
+
+      function loadFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            state.root = createSampleData();
+            state.lastExportedSnapshot = JSON.stringify(state.root);
+            return;
+          }
+          const parsed = JSON.parse(raw);
+          state.root = normalizeNode(parsed);
+          state.lastExportedSnapshot = JSON.stringify(state.root);
+        } catch (err) {
+          state.storageCorrupt = true;
+          state.root = createSampleData();
+          state.lastExportedSnapshot = JSON.stringify(state.root);
+        }
+      }
+
+      /* =====================================================================
+         Undo History Management
+         ===================================================================== */
+      function pushUndoSnapshot() {
+        const snap = JSON.stringify(state.root);
+        state.undoStack.push(snap);
+        if (state.undoStack.length > MAX_UNDO) {
+          state.undoStack.shift();
+        }
+      }
+
+      function commitChange() {
+        saveToStorage();
+        render();
+      }
+
+      function undo() {
+        if (state.undoStack.length === 0) return;
+        const prev = state.undoStack.pop();
+        try {
+          state.root = JSON.parse(prev);
+          if (!findById(state.root, state.currentId)) {
+            state.currentId = state.root.id;
+          }
+          hideToast();
+          commitChange();
+        } catch (err) {
+          showBanner("Could not restore previous snapshot.", true);
+        }
+      }
+
+      /* =====================================================================
+         DOM Helper (XSS-Safe: always uses textContent)
+         ===================================================================== */
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function getTypeIconSvg(type) {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        svg.setAttribute("aria-hidden", "true");
+
+        let d = "";
+        if (type === "room") {
+          d = "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
+        } else if (type === "area") {
+          d = "M4 6h16M4 12h16M4 18h16";
+        } else if (type === "storage") {
+          d = "M21 8v13H3V8M1 3h22v5H1zM10 12h4";
+        } else {
+          d = "M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z";
+        }
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", d);
+        svg.appendChild(path);
+        return svg;
+      }
+
+      function getActionIconSvg(kind) {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        svg.setAttribute("aria-hidden", "true");
+
+        const paths = {
+          add: ["M12 5v14", "M5 12h14"],
+          edit: ["M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7", "M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"],
+          duplicate: ["M20 9h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2z", "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"],
+          move: ["M5 9l-3 3 3 3", "M9 5l3-3 3 3", "M15 19l-3 3-3-3", "M19 9l3 3-3 3", "M2 12h20", "M12 2v20"],
+          trash: ["M3 6h18", "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6", "M10 11v6", "M14 11v6", "M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"],
+          more: ["M12 12h.01", "M12 5h.01", "M12 19h.01"]
+        };
+        for (const d of paths[kind] || []) {
+          const p = document.createElementNS(ns, "path");
+          p.setAttribute("d", d);
+          svg.appendChild(p);
+        }
+        return svg;
+      }
+
+      /* =====================================================================
+         Banner & Toast
+         ===================================================================== */
+      function showBanner(msg, isError = false) {
+        const b = document.getElementById("banner");
+        document.getElementById("banner-text").textContent = msg;
+        b.classList.toggle("error", isError);
+        b.classList.remove("hidden");
+      }
+      function hideBanner() {
+        document.getElementById("banner").classList.add("hidden");
+      }
+      function showToast(msg, showUndo = true) {
+        const t = document.getElementById("toast");
+        document.getElementById("toast-text").textContent = msg;
+        document.getElementById("toast-undo-btn").classList.toggle("hidden", !showUndo);
+        t.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(hideToast, 6000);
+      }
+      function hideToast() {
+        document.getElementById("toast").classList.add("hidden");
+        clearTimeout(toastTimer);
+      }
+
+      /* =====================================================================
+         Modals (Focus Management & Keyboard Support)
+         ===================================================================== */
+      function openModal(id) {
+        modalReturnFocus = document.activeElement;
+        document.getElementById(id).classList.remove("hidden");
+      }
+      function closeModal(id) {
+        document.getElementById(id).classList.add("hidden");
+        if (modalReturnFocus && typeof modalReturnFocus.focus === "function") {
+          modalReturnFocus.focus();
+          modalReturnFocus = null;
+        }
+      }
+
+      function openAddModal(parentId) {
+        editingId = null;
+        addingParentId = parentId;
+        document.getElementById("entry-modal-title").textContent = "Add Entry";
+        document.getElementById("entry-submit-btn").textContent = "Add Entry";
+        document.getElementById("f-name").value = "";
+        document.getElementById("f-type").value = "item";
+        document.getElementById("f-qty").value = "1";
+        document.getElementById("f-tags").value = "";
+        document.getElementById("f-note").value = "";
+        openModal("entry-modal");
+        document.getElementById("f-name").focus();
+      }
+
+      function openEditModal(node) {
+        editingId = node.id;
+        addingParentId = null;
+        document.getElementById("entry-modal-title").textContent = "Edit Entry";
+        document.getElementById("entry-submit-btn").textContent = "Save Changes";
+        document.getElementById("f-name").value = node.name;
+        document.getElementById("f-type").value = node.type;
+        document.getElementById("f-qty").value = String(node.qty);
+        document.getElementById("f-tags").value = (node.tags || []).join(", ");
+        document.getElementById("f-note").value = node.note || "";
+        openModal("entry-modal");
+        document.getElementById("f-name").focus();
+      }
+
+      function openMoveModal(nodeId) {
+        movingId = nodeId;
+        const node = findById(state.root, nodeId);
+        if (!node) return;
+        document.getElementById("move-modal-title").textContent = `Move "${node.name}"`;
+        const searchEl = document.getElementById("move-search");
+        searchEl.value = "";
+        renderMoveDestinations("");
+        openModal("move-modal");
+        searchEl.focus();
+      }
+
+      function renderMoveDestinations(filterText) {
+        const list = document.getElementById("dest-list");
+        list.textContent = "";
+        const q = filterText.trim().toLowerCase();
+
+        const all = [{ node: state.root, path: [] }, ...flattenNode(state.root, [state.root.name])];
+        const valid = all.filter(entry => {
+          if (entry.node.id === movingId) return false;
+          if (isDescendant(state.root, movingId, entry.node.id)) return false;
+          if (q) {
+            const full = [...entry.path, entry.node.name].join(" / ").toLowerCase();
+            return full.includes(q);
+          }
+          return true;
+        });
+
+        if (valid.length === 0) {
+          const empty = el("div", "dest-item", "No matching destinations.");
+          empty.style.pointerEvents = "none";
+          list.appendChild(empty);
+          return;
+        }
+
+        for (const entry of valid) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "dest-item";
+          const label = el("span", "", entry.node.name);
+          const sub = el("small", "", entry.path.length ? entry.path.join(" / ") : "Root");
+          btn.appendChild(label);
+          btn.appendChild(sub);
+          btn.addEventListener("click", () => {
+            pushUndoSnapshot();
+            const moved = removeById(state.root, movingId);
+            if (moved) {
+              entry.node.children.push(moved);
+            }
+            closeModal("move-modal");
+            movingId = null;
+            commitChange();
+            showToast(`Moved to ${entry.node.name}`, true);
+          });
+          list.appendChild(btn);
+        }
+      }
+
+      /* =====================================================================
+         Filtering Logic (Composable: Scope, Search, Tag, Type, Flatten)
+         ===================================================================== */
+      function getVisibleEntries(currentNode) {
+        const useGlobal = state.searchScope === "global" || Boolean(state.tagFilter);
+        let pool;
+        if (useGlobal) {
+          pool = flattenNode(state.root, [state.root.name]);
+        } else if (state.flatten) {
+          pool = flattenNode(currentNode, []);
+        } else {
+          pool = (currentNode.children || []).map(child => ({ node: child, path: [] }));
+        }
+
+        const q = state.search.trim().toLowerCase();
+        return pool.filter(({ node }) => {
+          if (state.typeFilter !== "all" && node.type !== state.typeFilter) return false;
+          if (state.tagFilter && !(node.tags || []).includes(state.tagFilter)) return false;
+          if (q) {
+            const hay = [
+              node.name,
+              node.type,
+              node.note || "",
+              (node.tags || []).join(" ")
+            ].join(" ").toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+      }
+
+      function hasActiveFilters() {
+        return Boolean(
+          state.search.trim() ||
+          state.typeFilter !== "all" ||
+          state.tagFilter ||
+          state.flatten ||
+          state.searchScope === "global"
+        );
+      }
+
+      function clearFilters() {
+        state.search = "";
+        state.typeFilter = "all";
+        state.tagFilter = null;
+        state.flatten = false;
+        state.searchScope = "current";
+        document.getElementById("search-input").value = "";
+        render();
+      }
+
+      /* =====================================================================
+         Rendering
+         ===================================================================== */
+      function render() {
+        openMenuId = null;
+        const currentNode = findById(state.root, state.currentId) || state.root;
+        state.currentId = currentNode.id;
+
+        // Dirty badge & Undo button
+        const isDirty = JSON.stringify(state.root) !== state.lastExportedSnapshot;
+        document.getElementById("dirty-badge").classList.toggle("hidden", !isDirty);
+        document.getElementById("btn-undo").disabled = state.undoStack.length === 0;
+
+        // Scope toggle & View mode buttons
+        document.getElementById("scope-current").classList.toggle("active", state.searchScope === "current");
+        document.getElementById("scope-global").classList.toggle("active", state.searchScope === "global");
+        document.getElementById("view-grid").classList.toggle("active", state.viewMode === "grid");
+        document.getElementById("view-list").classList.toggle("active", state.viewMode === "list");
+
+        const flattenBtn = document.getElementById("btn-flatten");
+        flattenBtn.classList.toggle("active", state.flatten);
+        flattenBtn.setAttribute("aria-pressed", String(state.flatten));
+
+        // Breadcrumbs
+        const bc = document.getElementById("breadcrumbs");
+        bc.textContent = "";
+        const ancestors = getAncestors(state.root, currentNode.id) || [];
+        for (const anc of ancestors) {
+          const btn = el("button", "crumb", anc.name);
+          btn.type = "button";
+          btn.addEventListener("click", () => {
+            state.currentId = anc.id;
+            render();
+          });
+          bc.appendChild(btn);
+          bc.appendChild(el("span", "crumb-sep", "/"));
+        }
+        const currCrumb = el("span", "crumb current", currentNode.name);
+        bc.appendChild(currCrumb);
+
+        // Title, summary, note
+        document.getElementById("location-title").textContent = currentNode.name;
+        const directCount = (currentNode.children || []).length;
+        const totalNested = countDescendants(currentNode);
+        document.getElementById("location-meta").textContent =
+          `${directCount} direct · ${totalNested} total inside`;
+        const noteEl = document.getElementById("location-note");
+        if (currentNode.note) {
+          noteEl.textContent = currentNode.note;
+          noteEl.classList.remove("hidden");
+        } else {
+          noteEl.classList.add("hidden");
+        }
+
+        // Type filter pills
+        const typePills = document.getElementById("type-pills");
+        typePills.textContent = "";
+        for (const t of BUILTIN_TYPES) {
+          const btn = el("button", "pill" + (state.typeFilter === t ? " active" : ""),
+            t === "all" ? "All" : t.charAt(0).toUpperCase() + t.slice(1));
+          btn.type = "button";
+          btn.addEventListener("click", () => {
+            state.typeFilter = t;
+            render();
+          });
+          typePills.appendChild(btn);
+        }
+
+        // Active filters summary bar
+        const afb = document.getElementById("active-filters-bar");
+        afb.textContent = "";
+        if (hasActiveFilters()) {
+          afb.classList.remove("hidden");
+          if (state.tagFilter) {
+            const tagPill = el("button", "pill tag-active", `Tag: #${state.tagFilter} ×`);
+            tagPill.type = "button";
+            tagPill.addEventListener("click", () => {
+              state.tagFilter = null;
+              render();
+            });
+            afb.appendChild(tagPill);
+          }
+          const clearBtn = el("button", "btn btn-sm btn-ghost", "Clear filters");
+          clearBtn.type = "button";
+          clearBtn.addEventListener("click", clearFilters);
+          afb.appendChild(clearBtn);
+        } else {
+          afb.classList.add("hidden");
+        }
+
+        // Content rendering
+        const content = document.getElementById("content");
+        content.textContent = "";
+
+        if (state.storageCorrupt) {
+          const empty = el("div", "empty-state");
+          empty.appendChild(el("h3", "", "Recovered from corrupt local data"));
+          empty.appendChild(el("p", "", "Saved browser data could not be parsed. You can continue with sample data or import a JSON backup."));
+          const btn = el("button", "btn btn-primary", "Continue with Sample Data");
+          btn.type = "button";
+          btn.addEventListener("click", () => {
+            state.storageCorrupt = false;
+            saveToStorage();
+            render();
+          });
+          empty.appendChild(btn);
+          content.appendChild(empty);
+          return;
+        }
+
+        const entries = getVisibleEntries(currentNode);
+
+        if (entries.length === 0) {
+          const empty = el("div", "empty-state");
+          if (hasActiveFilters()) {
+            empty.appendChild(el("h3", "", "No matching items"));
+            empty.appendChild(el("p", "", "Try adjusting your search, type, or tag filters."));
+            const btn = el("button", "btn btn-primary", "Clear filters");
+            btn.type = "button";
+            btn.addEventListener("click", clearFilters);
+            empty.appendChild(btn);
+          } else {
+            empty.appendChild(el("h3", "", "This location is empty"));
+            empty.appendChild(el("p", "", "Add a room, area, storage bin, or item inside."));
+            const btn = el("button", "btn btn-primary", "+ Add Entry");
+            btn.type = "button";
+            btn.addEventListener("click", () => openAddModal(currentNode.id));
+            empty.appendChild(btn);
+          }
+          content.appendChild(empty);
+          return;
+        }
+
+        const container = el("div", state.viewMode === "grid" ? "items-grid" : "items-list");
+        for (const entry of entries) {
+          container.appendChild(renderCard(entry.node, entry.path));
+        }
+        content.appendChild(container);
+      }
+
+      function renderCard(node, ancestorPath) {
+        const card = el("article", "card");
+
+        // Navigation body (click to step into node)
+        const nav = document.createElement("button");
+        nav.type = "button";
+        nav.className = "card-nav";
+        nav.addEventListener("click", () => {
+          state.currentId = node.id;
+          state.search = "";
+          document.getElementById("search-input").value = "";
+          render();
+        });
+
+        const head = el("div", "card-head");
+        const badge = el("span", "type-badge");
+        badge.appendChild(getTypeIconSvg(node.type));
+        badge.appendChild(el("span", "", node.type));
+        head.appendChild(badge);
+
+        const insideCount = countDescendants(node);
+        if (insideCount > 0) {
+          head.appendChild(el("span", "child-pill", `${insideCount} inside`));
+        }
+
+        if (state.viewMode === "list") {
+          nav.appendChild(head);
+          const listMain = el("div", "list-main");
+          listMain.appendChild(el("div", "item-name", node.name));
+          if (ancestorPath && ancestorPath.length > 0) {
+            listMain.appendChild(el("div", "ancestor-path", ancestorPath.join(" / ")));
+          }
+          if (node.note) {
+            listMain.appendChild(el("div", "item-note", node.note));
+          }
+          nav.appendChild(listMain);
+        } else {
+          nav.appendChild(head);
+          nav.appendChild(el("div", "item-name", node.name));
+          if (ancestorPath && ancestorPath.length > 0) {
+            nav.appendChild(el("div", "ancestor-path", ancestorPath.join(" / ")));
+          }
+          if (node.note) {
+            nav.appendChild(el("div", "item-note", node.note));
+          }
+        }
+        card.appendChild(nav);
+
+        // Clickable tag pills (filters globally across inventory)
+        if (node.tags && node.tags.length > 0) {
+          const tagsRow = el("div", "tags-row");
+          for (const tag of node.tags) {
+            const tp = el("button", "tag-pill", `#${tag}`);
+            tp.type = "button";
+            tp.addEventListener("click", (e) => {
+              e.stopPropagation();
+              state.tagFilter = state.tagFilter === tag ? null : tag;
+              render();
+            });
+            tagsRow.appendChild(tp);
+          }
+          card.appendChild(tagsRow);
+        }
+
+        // Card footer: Qty adjuster + action buttons
+        const footer = el("div", "card-footer");
+
+        const isContainerSemantic = node.type === "room" || node.type === "area";
+        const qtyWrap = el("div", "qty-control" + (isContainerSemantic ? " dimmed" : ""));
+        qtyWrap.setAttribute("aria-label", isContainerSemantic ? "Quantity not applicable to container" : "Quantity");
+        const minusBtn = el("button", "qty-btn", "−");
+        minusBtn.type = "button";
+        minusBtn.setAttribute("aria-label", "Decrease quantity");
+        minusBtn.addEventListener("click", () => {
+          if (node.qty <= 0) return;
+          pushUndoSnapshot();
+          node.qty -= 1;
+          commitChange();
+        });
+        const qtyVal = el("span", "qty-val", String(node.qty));
+        const plusBtn = el("button", "qty-btn", "+");
+        plusBtn.type = "button";
+        plusBtn.setAttribute("aria-label", "Increase quantity");
+        plusBtn.addEventListener("click", () => {
+          pushUndoSnapshot();
+          node.qty += 1;
+          commitChange();
+        });
+        qtyWrap.appendChild(minusBtn);
+        qtyWrap.appendChild(qtyVal);
+        qtyWrap.appendChild(plusBtn);
+        footer.appendChild(qtyWrap);
+
+        // Actions
+        const actions = el("div", "card-actions");
+        const inline = el("div", "inline-actions");
+        inline.style.display = "flex";
+
+        const actionDefs = [
+          { kind: "add", label: "Add Child", handler: () => openAddModal(node.id) },
+          { kind: "edit", label: "Edit", handler: () => openEditModal(node) },
+          { kind: "duplicate", label: "Duplicate", handler: () => duplicateNode(node.id) },
+          { kind: "move", label: "Move", handler: () => openMoveModal(node.id) },
+          { kind: "trash", label: "Delete", danger: true, handler: () => deleteNode(node.id) }
+        ];
+
+        for (const a of actionDefs) {
+          const b = el("button", "icon-btn" + (a.danger ? " danger" : ""));
+          b.type = "button";
+          b.title = a.label;
+          b.setAttribute("aria-label", a.label);
+          b.appendChild(getActionIconSvg(a.kind));
+          b.addEventListener("click", a.handler);
+          inline.appendChild(b);
+        }
+        actions.appendChild(inline);
+
+        // Mobile overflow menu trigger
+        const moreBtn = el("button", "icon-btn overflow-trigger");
+        moreBtn.type = "button";
+        moreBtn.setAttribute("aria-label", "More actions");
+        moreBtn.appendChild(getActionIconSvg("more"));
+        const menu = el("div", "overflow-menu hidden");
+        for (const a of actionDefs) {
+          const mi = el("button", a.danger ? "danger" : "");
+          mi.type = "button";
+          mi.appendChild(getActionIconSvg(a.kind));
+          mi.appendChild(el("span", "", a.label));
+          mi.addEventListener("click", () => {
+            menu.classList.add("hidden");
+            a.handler();
+          });
+          menu.appendChild(mi);
+        }
+        moreBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const wasOpen = !menu.classList.contains("hidden");
+          document.querySelectorAll(".overflow-menu").forEach(m => m.classList.add("hidden"));
+          if (!wasOpen) {
+            menu.classList.remove("hidden");
+            openMenuId = node.id;
+          }
+        });
+        actions.appendChild(moreBtn);
+        actions.appendChild(menu);
+
+        footer.appendChild(actions);
+        card.appendChild(footer);
+        return card;
+      }
+
+      /* =====================================================================
+         Mutations
+         ===================================================================== */
+      function duplicateNode(nodeId) {
+        const ancestors = getAncestors(state.root, nodeId);
+        if (!ancestors || ancestors.length === 0) return;
+        const parent = ancestors[ancestors.length - 1];
+        const orig = findById(parent, nodeId);
+        if (!orig) return;
+        pushUndoSnapshot();
+        const copy = cloneSubtreeWithNewIds(orig);
+        copy.name = orig.name + " (Copy)";
+        parent.children.push(copy);
+        commitChange();
+        showToast(`Duplicated "${orig.name}"`, true);
+      }
+
+      function deleteNode(nodeId) {
+        const node = findById(state.root, nodeId);
+        if (!node || nodeId === state.root.id) return;
+        const name = node.name;
+        pushUndoSnapshot();
+        removeById(state.root, nodeId);
+        if (state.currentId === nodeId) {
+          state.currentId = state.root.id;
+        }
+        commitChange();
+        showToast(`Deleted "${name}"`, true);
+      }
+
+      /* =====================================================================
+         Import / Export JSON
+         ===================================================================== */
+      function exportJson() {
+        const dataStr = JSON.stringify(state.root, null, 2);
+        const blob = new Blob([dataStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const today = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `inventory-${today}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        state.lastExportedSnapshot = JSON.stringify(state.root);
+        render();
+      }
+
+      function handleImportFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            const normalized = normalizeNode(parsed);
+            state.pendingImportNode = normalized;
+            const total = countDescendants(normalized);
+            document.getElementById("import-summary").textContent =
+              `Parsed "${normalized.name}" with ${total} nested item${total === 1 ? "" : "s"}. Choose whether to replace the entire inventory or merge it into the current location.`;
+            openModal("import-modal");
+          } catch (err) {
+            showBanner("Import failed: " + (err && err.message ? err.message : "Invalid JSON file."), true);
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      /* =====================================================================
+         Event Wiring
+         ===================================================================== */
+      function bindEvents() {
+        document.getElementById("banner-close").addEventListener("click", hideBanner);
+        document.getElementById("btn-add-entry").addEventListener("click", () => openAddModal(state.currentId));
+        document.getElementById("btn-undo").addEventListener("click", undo);
+        document.getElementById("toast-undo-btn").addEventListener("click", undo);
+        document.getElementById("btn-export").addEventListener("click", exportJson);
+
+        const importInput = document.getElementById("import-file");
+        document.getElementById("btn-import").addEventListener("click", () => {
+          importInput.value = "";
+          importInput.click();
+        });
+        importInput.addEventListener("change", () => handleImportFile(importInput.files[0]));
+
+        document.getElementById("import-replace-btn").addEventListener("click", () => {
+          if (!state.pendingImportNode) return;
+          pushUndoSnapshot();
+          state.root = state.pendingImportNode;
+          state.currentId = state.root.id;
+          state.pendingImportNode = null;
+          closeModal("import-modal");
+          commitChange();
+          showToast("Inventory replaced", true);
+        });
+
+        document.getElementById("import-merge-btn").addEventListener("click", () => {
+          if (!state.pendingImportNode) return;
+          pushUndoSnapshot();
+          const current = findById(state.root, state.currentId) || state.root;
+          current.children.push(cloneSubtreeWithNewIds(state.pendingImportNode));
+          state.pendingImportNode = null;
+          closeModal("import-modal");
+          commitChange();
+          showToast("Merged into current location", true);
+        });
+
+        document.getElementById("btn-reset").addEventListener("click", () => {
+          pushUndoSnapshot();
+          state.root = createSampleData();
+          state.currentId = state.root.id;
+          state.lastExportedSnapshot = JSON.stringify(state.root);
+          commitChange();
+          showToast("Restored sample data", true);
+        });
+
+        const searchInput = document.getElementById("search-input");
+        searchInput.addEventListener("input", () => {
+          state.search = searchInput.value;
+          render();
+        });
+
+        document.getElementById("scope-current").addEventListener("click", () => {
+          state.searchScope = "current";
+          render();
+        });
+        document.getElementById("scope-global").addEventListener("click", () => {
+          state.searchScope = "global";
+          render();
+        });
+
+        document.getElementById("btn-flatten").addEventListener("click", () => {
+          state.flatten = !state.flatten;
+          render();
+        });
+        document.getElementById("view-grid").addEventListener("click", () => {
+          state.viewMode = "grid";
+          render();
+        });
+        document.getElementById("view-list").addEventListener("click", () => {
+          state.viewMode = "list";
+          render();
+        });
+
+        // Entry Form submit
+        document.getElementById("entry-form").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const name = document.getElementById("f-name").value.trim();
+          const type = document.getElementById("f-type").value.trim().toLowerCase() || "item";
+          const qty = Math.max(0, Math.floor(Number(document.getElementById("f-qty").value) || 0));
+          const tags = document.getElementById("f-tags").value
+            .split(",")
+            .map(t => t.trim())
+            .filter(Boolean);
+          const note = document.getElementById("f-note").value.trim();
+
+          if (!name) return;
+          pushUndoSnapshot();
+
+          if (editingId) {
+            const target = findById(state.root, editingId);
+            if (target) {
+              target.name = name;
+              target.type = type;
+              target.qty = qty;
+              target.tags = tags;
+              target.note = note;
+            }
+          } else {
+            const parent = findById(state.root, addingParentId || state.currentId) || state.root;
+            parent.children.push({ id: genId(), name, type, qty, tags, note, children: [] });
+          }
+
+          closeModal("entry-modal");
+          commitChange();
+        });
+
+        // Move search
+        document.getElementById("move-search").addEventListener("input", (e) => {
+          renderMoveDestinations(e.target.value);
+        });
+
+        // Close buttons for modals
+        document.querySelectorAll("[data-close]").forEach(btn => {
+          btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close")));
+        });
+
+        // Click outside overflow menu
+        document.addEventListener("click", () => {
+          if (openMenuId) {
+            document.querySelectorAll(".overflow-menu").forEach(m => m.classList.add("hidden"));
+            openMenuId = null;
+          }
+        });
+
+        // Global keyboard shortcuts: `/` focuses Search, `Escape` closes modals
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            ["entry-modal", "move-modal", "import-modal"].forEach(id => {
+              const m = document.getElementById(id);
+              if (!m.classList.contains("hidden")) closeModal(id);
+            });
+            return;
+          }
+          const tag = (document.activeElement && document.activeElement.tagName) || "";
+          if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+            e.preventDefault();
+            searchInput.focus();
+          }
+        });
+      }
+
+      /* =====================================================================
+         Boot
+         ===================================================================== */
+      loadFromStorage();
+      bindEvents();
+      render();
+    })();
+  </script>
+</body>
+</html>
